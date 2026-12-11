@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Water tracker</title>
+<meta name="claude:search" content="Widget de controle de hidratação para embutir no Notion. Registra copos de água com um clique, mostra um copo que enche, meta diária, sequência de dias, histórico de 7 dias e lembrete. Parecido com um app de beber água.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#10283d;--muted:#5d7488;--line:#d5e2ee;--chip:#e8f2fb;--water:#2f8cf0;--water2:#6fb7ff;--ok:#12906b;--panel:#f6fafd;--bg:#fff;--onw:#fff;
+ box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root[data-theme="blue"]{--ink:#eaf3ff;--muted:#9bbbe8;--line:#2a5cae;--chip:#174590;--water:#3d9bff;--water2:#7cc0ff;--ok:#5ef2c0;--panel:#12397a;--bg:#0a2a5e;--onw:#fff}
+:root[data-theme="dark"]{--ink:#ececec;--muted:#9a9a9a;--line:#333;--chip:#242424;--water:#2f8cf0;--water2:#6fb7ff;--ok:#fff;--panel:#1a1a1a;--bg:#0d0d0d;--onw:#fff}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:520px;margin:0 auto;padding:16px}
+.top{display:flex;gap:18px;align-items:center}
+.glass{flex:0 0 150px}
+[hidden]{display:none!important}
+.tabs{display:flex;gap:4px;background:var(--chip);border-radius:12px;padding:4px;margin-bottom:18px}
+.tabs button{flex:1;border:0;background:transparent;color:var(--muted);font-weight:500}
+.tabs button[aria-selected="true"]{background:var(--bg);color:var(--ink);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.glass svg{width:100%;height:auto;display:block}
+.info{flex:1;min-width:0}
+.big{font-size:40px;font-weight:700;line-height:1;letter-spacing:-.02em}
+.big small{font-size:16px;font-weight:500;color:var(--muted);margin-left:4px}
+.sub{color:var(--muted);margin:6px 0 4px}
+.msg{min-height:2.8em;margin:0 0 10px;font-weight:500}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;color:var(--ink);background:var(--chip);border:1px solid var(--line);border-radius:10px;padding:9px 13px;cursor:pointer;transition:transform .12s}
+button:hover{border-color:var(--water)}button:active{transform:scale(.95)}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--water);outline-offset:2px}
+button.add{background:var(--water);border-color:var(--water);color:var(--onw);font-weight:700}
+.row{display:flex;gap:8px;margin-top:10px;align-items:center}
+input[type=number]{font:inherit;width:92px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+select{font:inherit;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:18px 0 12px}
+.stat{background:var(--panel);border-radius:10px;padding:10px}
+.stat b{display:block;font-size:20px}.stat span{color:var(--muted);font-size:12px}
+.hist{background:var(--panel);border-radius:10px;padding:12px 12px 8px}
+.bars{display:flex;align-items:flex-end;gap:8px;height:90px;position:relative}
+.col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.bar{width:100%;max-width:30px;border-radius:6px 6px 2px 2px;background:var(--water2);min-height:2px;transition:height .4s}
+.bar.hit{background:var(--ok)}.bar.today{outline:2px solid var(--water);outline-offset:1px}
+.lbl{font-size:12px;color:var(--muted);margin-top:4px}
+details{margin-top:12px;color:var(--muted)}summary{cursor:pointer}
+.set{display:grid;gap:10px;margin-top:10px;color:var(--ink)}
+.set label{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.wave{animation:w 3s linear infinite}
+@keyframes w{to{transform:translateX(-60px)}}
+@media (prefers-reduced-motion:reduce){.wave{animation:none}.bar,#lv{transition:none}}
+@media (max-width:360px){.top{flex-direction:column}.big{font-size:34px}}
+</style>
+</head>
+<body>
+<main>
+ <nav class="tabs" role="tablist">
+  <button role="tab" data-p="p1" aria-selected="true">Hoje</button>
+  <button role="tab" data-p="p2" aria-selected="false">Estatísticas</button>
+  <button role="tab" data-p="p3" aria-selected="false">Ajustes</button>
+ </nav>
+ <section class="top" id="p1">
+  <div class="glass">
+   <svg viewBox="0 0 120 180" role="img" aria-label="Copo com o nível de água de hoje">
+    <defs><clipPath id="c"><path d="M14 10H106L96 160Q95 170 85 170H35Q25 170 24 160Z"/></clipPath>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--water2)"/><stop offset="1" stop-color="var(--water)"/></linearGradient></defs>
+    <g clip-path="url(#c)"><g id="lv" style="transform:translateY(170px);transition:transform .8s cubic-bezier(.3,.8,.3,1)">
+     <g class="wave"><path d="M0 6Q15 0 30 6T60 6T90 6T120 6T150 6T180 6T210 6T240 6V200H0Z" fill="url(#g)"/></g></g></g>
+    <path d="M14 10H106L96 160Q95 170 85 170H35Q25 170 24 160Z" fill="none" stroke="var(--muted)" stroke-width="3" stroke-linejoin="round"/>
+   </svg>
+  </div>
+  <div class="info">
+   <div class="big"><span id="ml">0</span><small>ml</small></div>
+   <p class="sub" id="sub"></p>
+   <p class="msg" id="msg" aria-live="polite"></p>
+   <div class="btns">
+    <button class="add" id="quick">+250</button>
+    <button id="undo">Desfazer</button>
+   </div>
+   <div class="row"><input type="number" id="cu" min="1" max="3000" step="50" placeholder="ml" aria-label="Quantidade em ml"><button id="cadd">Adicionar</button></div>
+  </div>
+ </section>
+ <div id="p2" hidden>
+ <section class="stats">
+  <div class="stat"><b id="st">0</b><span>dias seguidos</span></div>
+  <div class="stat"><b id="av">0</b><span>média 7 dias (ml)</span></div>
+  <div class="stat"><b id="bt">0</b><span>melhor dia (ml)</span></div>
+ </section>
+ <section class="hist"><div class="bars" id="bars"></div></section>
+ </div>
+ <div id="p3" hidden>
+  <div class="set">
+   <label>Tema <select id="theme"><option value="light">Claro</option><option value="blue">Azul</option><option value="dark">Escuro</option></select></label>
+   <label>Botão rápido <input type="number" id="qv" min="50" max="3000" step="50"> ml</label>
+   <div class="btns"><button data-q="200">200</button><button data-q="250">250</button><button data-q="300">300</button><button data-q="500">500</button></div>
+   <label>Meta diária <input type="number" id="goal" min="500" max="8000" step="50"> ml</label>
+   <label>Peso <input type="number" id="kg" min="20" max="300"> kg <button id="calc">Calcular meta (35 ml/kg)</button></label>
+   <label><input type="checkbox" id="hot"> Dia quente ou de treino (+500 ml hoje)</label>
+  </div>
+ </div>
+</main>
+<script>
+(function(){
+var K="waterTracker.v1",S={goal:2500,kg:0,log:{},hot:{},quick:250,theme:"light"};
+try{var r=localStorage.getItem(K);if(r){var p=JSON.parse(r);if(p&&typeof p==="object")S=Object.assign(S,p)}}catch(e){}
+function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
+function applyTheme(){if(["light","blue","dark"].indexOf(S.theme)<0)S.theme="light";document.documentElement.setAttribute("data-theme",S.theme)}
+function key(d){d=d||new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function back(n){var d=new Date();d.setDate(d.getDate()-n);return d}
+function tot(k){return (S.log[k]||[]).reduce(function(a,e){return a+e.ml},0)}
+function goalOf(k){return S.goal+(S.hot[k]?500:0)}
+function fmt(n){return Math.round(n).toLocaleString("pt-BR")}
+var $=function(i){return document.getElementById(i)};
+function message(t,g,k){
+ var pct=t/g,now=new Date(),h=now.getHours(),L=S.log[k]||[];
+ if(pct>=1)return "Meta batida 💧 Ótimo trabalho!";
+ if(!L.length)return h>=9?"Você ainda não registrou nada hoje.":"Bom dia! Comece com um copo.";
+ var gap=(Date.now()-L[L.length-1].t)/36e5;
+ if(gap>=2&&h>=8&&h<22)return "Faz "+Math.floor(gap)+"h desde o último registro. Hora de beber água.";
+ if(pct>=.75)return "Falta pouco!";
+ if(pct>=.5)return "Mais da metade feita. Continue assim.";
+ if(pct>=.25)return "Bom começo, siga no ritmo.";
+ return "Primeiros goles registrados.";
+}
+function render(){
+ var k=key(),t=tot(k),g=goalOf(k),pct=Math.min(1,t/g);
+ applyTheme();$("ml").textContent=fmt(t);$("quick").textContent="+"+S.quick;$("qv").value=S.quick;$("theme").value=S.theme;
+ $("sub").textContent="de "+fmt(g)+" ml · "+Math.round(t/g*100)+"%";
+ $("msg").textContent=message(t,g,k);
+ $("lv").style.transform="translateY("+(170-pct*160)+"px)";
+ $("goal").value=S.goal;$("kg").value=S.kg||"";$("hot").checked=!!S.hot[k];
+ var days=[],i;for(i=6;i>=0;i--){var d=back(i);days.push({k:key(d),w:d.getDay(),t:tot(key(d)),g:goalOf(key(d))})}
+ var mx=Math.max.apply(null,days.map(function(x){return Math.max(x.t,x.g)}));
+ $("bars").innerHTML=days.map(function(x,n){
+  return '<div class="col" title="'+fmt(x.t)+' ml"><div class="bar'+(x.t>=x.g?" hit":"")+(n===6?" today":"")+'" style="height:'+(x.t/mx*100)+'%"></div><div class="lbl">'+"DSTQQSS"[x.w]+"</div></div>"}).join("");
+ $("av").textContent=fmt(days.reduce(function(a,x){return a+x.t},0)/7);
+ var best=0;Object.keys(S.log).forEach(function(q){best=Math.max(best,tot(q))});$("bt").textContent=fmt(best);
+ var st=0;for(i=0;i<400;i++){var q=key(back(i));if(tot(q)>=goalOf(q)&&tot(q)>0)st++;else if(i>0)break}
+ $("st").textContent=st;
+}
+function add(ml){ml=Math.round(+ml);if(!(ml>0&&ml<=3000))return;var k=key();(S.log[k]=S.log[k]||[]).push({t:Date.now(),ml:ml});save();render()}
+$("quick").onclick=function(){add(S.quick)};
+$("qv").onchange=function(){var v=Math.round(+this.value);if(v>=50&&v<=3000){S.quick=v;save()}render()};
+document.querySelectorAll("[data-q]").forEach(function(b){b.onclick=function(){S.quick=+b.dataset.q;save();render()}});
+$("theme").onchange=function(){S.theme=this.value;save();render()};
+$("cadd").onclick=function(){add($("cu").value);$("cu").value=""};
+$("undo").onclick=function(){var L=S.log[key()];if(L&&L.length){L.pop();save();render()}};
+$("goal").onchange=function(){var v=+this.value;if(v>=500&&v<=8000){S.goal=Math.round(v);save()}render()};
+$("kg").onchange=function(){S.kg=+this.value||0;save()};
+$("calc").onclick=function(){var kg=+$("kg").value;if(kg>0){S.kg=kg;S.goal=Math.round(kg*35/50)*50;save();render()}};
+$("hot").onchange=function(){if(this.checked)S.hot[key()]=true;else delete S.hot[key()];save();render()};
+var tabs=document.querySelectorAll(".tabs button");
+tabs.forEach(function(b){b.onclick=function(){tabs.forEach(function(x){x.setAttribute("aria-selected",x===b?"true":"false")});["p1","p2","p3"].forEach(function(p){$(p).hidden=b.dataset.p!==p})}});
+render();setInterval(render,6e4);
+})();
+</script>
+</body>
+</html>
